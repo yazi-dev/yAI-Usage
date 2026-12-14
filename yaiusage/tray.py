@@ -1,11 +1,13 @@
 """Win32 tray icon on its own thread. Clicks and menu choices arrive through a queue."""
 
 import ctypes as C
+import sys
 import threading
 import winreg
 from ctypes import wintypes as W
+from pathlib import Path
 
-from . import gfx
+from . import gfx, paths
 
 user32 = C.WinDLL("user32", use_last_error=True)
 kernel32 = C.WinDLL("kernel32", use_last_error=True)
@@ -24,6 +26,7 @@ MF_STRING, MF_GRAYED, MF_CHECKED, MF_SEPARATOR = 0, 1, 8, 0x800
 TPM_RETURNCMD, TPM_NONOTIFY, TPM_RIGHTBUTTON = 0x100, 0x80, 0x2
 CMD_OPEN, CMD_LOGIN, CMD_QUIT = 1, 2, 3
 MAIN_CLASS = "yAIUsageTray"
+DEMO_CLASS = "yAIUsageDemoTray"
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _RUN_VALUE = "yAI Usage"
 
@@ -73,13 +76,21 @@ _sig(kernel32, "GetModuleHandleW", W.HMODULE, W.LPCWSTR)
 _sig(shell32, "Shell_NotifyIconW", W.BOOL, W.DWORD, C.POINTER(NOTIFYICONDATAW))
 
 
-def login_enabled():
+def login_value():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
-            winreg.QueryValueEx(key, _RUN_VALUE)
-        return True
+            return winreg.QueryValueEx(key, _RUN_VALUE)[0]
     except OSError:
-        return False
+        return None
+
+
+def login_enabled():
+    return login_value() is not None
+
+
+def login_command():
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    return f'"{pythonw}" "{paths.HOME / "yaiusage.pyw"}"'
 
 
 def set_login(enabled, command):
@@ -91,8 +102,10 @@ def set_login(enabled, command):
 
 
 class Tray:
-    def __init__(self, events):
+    def __init__(self, events, demo=False):
         self.events = events
+        self.demo = demo
+        self.class_name = DEMO_CLASS if demo else MAIN_CLASS
         self.hwnd = None
         self._ready = threading.Event()
         self._icons = {}
@@ -121,10 +134,10 @@ class Tray:
         cls = WNDCLASSW()
         cls.lpfnWndProc = self._proc
         cls.hInstance = kernel32.GetModuleHandleW(None)
-        cls.lpszClassName = MAIN_CLASS
+        cls.lpszClassName = self.class_name
         user32.RegisterClassW(C.byref(cls))
         self._taskbar = user32.RegisterWindowMessageW("TaskbarCreated")
-        self.hwnd = user32.CreateWindowExW(0, MAIN_CLASS, "yAI Usage", 0, 0, 0, 0, 0, None, None, cls.hInstance, None)
+        self.hwnd = user32.CreateWindowExW(0, self.class_name, "yAI Usage", 0, 0, 0, 0, 0, None, None, cls.hInstance, None)
         user32.ChangeWindowMessageFilterEx(self.hwnd, WM_APP_SHOW, MSGFLT_ALLOW, None)
         self._data = NOTIFYICONDATAW()
         self._data.cbSize = C.sizeof(self._data)
@@ -168,7 +181,9 @@ class Tray:
     def _menu(self):
         menu = user32.CreatePopupMenu()
         user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, "Paneli aç")
-        user32.AppendMenuW(menu, MF_CHECKED if login_enabled() else MF_STRING, CMD_LOGIN, "Oturum açılışında başlat")
+        if not self.demo:   # the demo never touches the registry
+            user32.AppendMenuW(menu, MF_CHECKED if login_enabled() else MF_STRING, CMD_LOGIN,
+                               "Oturum açılışında başlat")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(menu, MF_STRING, CMD_QUIT, "Çıkış")
         point = W.POINT()

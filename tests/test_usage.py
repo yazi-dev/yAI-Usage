@@ -331,5 +331,106 @@ class WrapTests(unittest.TestCase):
         self.assertEqual(self.run_wrap(b"{}").returncode, 0)
 
 
+class FixTests(unittest.TestCase):
+    """One test per bug fixed in the second version."""
+
+    def test_tokens_round_before_choosing_the_unit(self):
+        for value, text in ((9_960_000, "10M"), (9_999, "10K"), (999_960, "1,0M"), (999_600_000, "1,0B"),
+                            (12_300_000_000, "12B"), (999.6, "1,0K"), (-5, "0")):
+            self.assertEqual(stats.fmt_tokens(value), text)
+
+    def test_money_rounds_before_grouping(self):
+        self.assertEqual(stats.fmt_money(999.996), "$1.000")
+        self.assertEqual(stats.fmt_money(999.994), "$999,99")
+
+    def test_lines_without_ids_are_not_merged(self):
+        def line(uuid):
+            record = json.loads(claude_line())
+            del record["requestId"], record["message"]["id"]
+            record["uuid"] = uuid
+            return json.dumps(record) + "\n"
+        events = [logs.claude_event(line(u).encode()) for u in ("a", "b")]
+        self.assertNotEqual(events[0][logs.KEY], events[1][logs.KEY])
+
+    def test_half_line_alone_does_not_rewrite_the_cache(self):
+        folder = Path(tempfile.mkdtemp(prefix="yai-half-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "claude" / "projects").mkdir(parents=True)
+        (folder / "claude" / "projects" / "s.jsonl").write_text(claude_line() + claude_line("m2")[:30],
+                                                                 encoding="utf-8")
+        s = logs.Scanner(folder / "cache.json", folder / "claude", folder / "codex")
+        self.assertTrue(s.scan())
+        stamp = (folder / "cache.json").stat().st_mtime_ns
+        self.assertFalse(s.scan())
+        self.assertFalse(s.scan())
+        self.assertEqual((folder / "cache.json").stat().st_mtime_ns, stamp)
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(ROOT))
+        import install
+        self.install = install
+
+    def test_command_never_starts_with_a_bare_python(self):
+        command = self.install.wrap_command()
+        self.assertFalse(command.startswith("python "))
+        self.assertIn("statusline_wrap.py", command)
+        self.assertNotIn("\\", command)
+
+    def test_other_copy_is_found_in_both_command_forms(self):
+        folder = Path(tempfile.mkdtemp(prefix="yai old copy-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "data").mkdir()
+        script = (folder / "statusline_wrap.py").as_posix()
+        for command in (f"C:/py/python.exe {script}", f'py -3 "{script}"'):
+            if " " in script and not command.startswith("py"):
+                continue
+            self.assertEqual(self.install.other_copy(command), folder / "data")
+        self.assertIsNone(self.install.other_copy(f"python {(ROOT / 'statusline_wrap.py').as_posix()}"))
+        self.assertIsNone(self.install.other_copy("npx ccusage statusline"))
+
+
+class DemoTests(unittest.TestCase):
+    def test_demo_is_stable_and_fills_every_view(self):
+        from yaiusage import demo
+        now = datetime(2026, 12, 15, 15, 0)
+        first, second = demo.events(now), demo.events(now)
+        self.assertEqual(first, second)
+        table = prices.load(ROOT / "missing.json", ROOT / "yaiusage" / "prices_snapshot.json")
+        data = stats.aggregate(first, 90, "all", table, now.date())
+        self.assertGreater(data.by_tool["codex"][0], 0)
+        self.assertGreater(data.by_tool["claude"][0], data.by_tool["codex"][0])
+        self.assertGreater(data.unpriced, 0)                  # shows the "unpriced" note
+        self.assertTrue(all(row[0] != "codex-auto-review" or row[3] is None for row in data.by_model))
+        ts = now.timestamp()
+        levels = {stats.level(w.left) for w in stats.claude_windows(demo.claude_snapshot(ts), ts)
+                  + stats.codex_windows(demo.codex_report(ts), ts)}
+        self.assertEqual(levels, {"good", "warning", "critical"})
+
+
+class ShapeTests(unittest.TestCase):
+    def test_rounded_rect_corners_are_transparent_and_centre_solid(self):
+        import struct
+        import zlib
+        from yaiusage import gfx
+        png = gfx.rounded_rect_png(20, 12, 6, "#111113", None, "#27272A")
+        width, height = struct.unpack(">II", png[16:24])
+        self.assertEqual((width, height), (20, 12))
+        raw = zlib.decompress(png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8])
+        row = lambda y: raw[y * (width * 4 + 1) + 1:(y + 1) * (width * 4 + 1)]
+        self.assertEqual(row(0)[3], 0)                         # top-left corner: transparent
+        self.assertEqual(row(6)[10 * 4:10 * 4 + 4], bytes((0x11, 0x11, 0x13, 255)))   # centre: card fill
+        self.assertEqual(row(6)[0:4], bytes((0x27, 0x27, 0x2A, 255)))                  # left edge: border
+
+    def test_bar_rounds_only_the_top(self):
+        import zlib
+        from yaiusage import gfx
+        png = gfx.rounded_rect_png(8, 10, 4, "#D2734A", top_only=True)
+        raw = zlib.decompress(png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8])
+        self.assertEqual(raw[1 + 3], 0)                        # top-left: transparent
+        self.assertEqual(raw[9 * 33 + 1 + 3], 255)             # bottom-left: square, solid
+
+
 if __name__ == "__main__":
     unittest.main()

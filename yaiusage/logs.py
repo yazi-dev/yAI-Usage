@@ -35,9 +35,13 @@ def claude_event(line):
     split = usage.get("cache_creation") or {}
     write_1h = split.get("ephemeral_1h_input_tokens") or 0
     write_5m = split.get("ephemeral_5m_input_tokens") or (write - write_1h if write > write_1h else 0)
+    message_id, request_id = message.get("id"), record.get("requestId")
+    if message_id or request_id:
+        key = f"{message_id}:{request_id}"
+    else:   # without ids every such line would share the key "None:None" and all but one would be lost
+        key = f"line:{record.get('uuid') or record['timestamp']}"
     return [parse_time(record["timestamp"]), "claude", model, usage.get("input_tokens") or 0,
-            usage.get("output_tokens") or 0, write_5m, write_1h, usage.get("cache_read_input_tokens") or 0,
-            f"{message.get('id')}:{record.get('requestId')}"]
+            usage.get("output_tokens") or 0, write_5m, write_1h, usage.get("cache_read_input_tokens") or 0, key]
 
 
 def _codex_usage_event(timestamp, usage, model, key):
@@ -155,6 +159,8 @@ class Scanner:
         except OSError:
             return False
         end = data.rfind(b"\n") + 1     # a half-written last line waits for the next scan
+        if end == 0:
+            return False                # nothing complete yet: no change, so no cache rewrite
         for line in data[:end].splitlines():
             try:
                 if tool == "claude":
