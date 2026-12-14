@@ -1,0 +1,461 @@
+<title>yAI Usage Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: the pitch on the left, a live copy of the tray panel on the right, anchored above a taskbar
+   like it is on Windows. The panel uses shadcn/ui's zinc tokens, the same ones the Tk app redraws. */
+:root {
+  --page: #FAFAFA;
+  --stage: #EDEDF0;
+  --stage-dot: #D4D4D8;
+  --taskbar: #E4E4E7;
+  --panel: #FFFFFF;
+  --card: #FFFFFF;
+  --border: #E4E4E7;
+  --muted: #F4F4F5;
+  --active: #FFFFFF;
+  --active-border: #E4E4E7;
+  --band: #F4F4F5;
+  --fg: #09090B;
+  --fg-2: #3F3F46;
+  --muted-fg: #71717A;
+  --claude: #C2562A;
+  --codex: #3F63D9;
+  --good: #16A34A;
+  --warning: #D97706;
+  --critical: #DC2626;
+  --shadow: 0 16px 40px -12px rgb(9 9 11 / 0.22), 0 2px 6px rgb(9 9 11 / 0.06);
+  --sans: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0C0C0E; --stage: #141417; --stage-dot: #232328; --taskbar: #1B1B1F;
+    --panel: #09090B; --card: #111113; --border: #27272A; --muted: #1D1D21; --active: #2A2A2F;
+    --active-border: #3F3F46; --band: #19191D; --fg: #FAFAFA; --fg-2: #D4D4D8; --muted-fg: #A1A1AA;
+    --claude: #D2734A; --codex: #6C8CEE; --good: #2EC98F; --warning: #E8A33D; --critical: #F0524A;
+    --shadow: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px #3F3F46;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #0C0C0E; --stage: #141417; --stage-dot: #232328; --taskbar: #1B1B1F;
+  --panel: #09090B; --card: #111113; --border: #27272A; --muted: #1D1D21; --active: #2A2A2F;
+  --active-border: #3F3F46; --band: #19191D; --fg: #FAFAFA; --fg-2: #D4D4D8; --muted-fg: #A1A1AA;
+  --claude: #D2734A; --codex: #6C8CEE; --good: #2EC98F; --warning: #E8A33D; --critical: #F0524A;
+  --shadow: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px #3F3F46;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--fg); font-family: var(--sans); font-size: 14px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 56px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 470px); gap: 56px; align-items: start; }
+@media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-block: 32px 48px; } }
+
+/* ---- pitch ---- */
+.pitch { min-width: 0; padding-top: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.chip { font-size: 12px; font-weight: 500; color: var(--fg-2); border: 1px solid var(--border); border-radius: 6px;
+  padding: 2px 8px; background: var(--card); }
+h1 { font-size: clamp(36px, 5vw, 52px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 600; margin: 0 0 16px;
+  text-wrap: balance; display: flex; align-items: center; gap: 14px; }
+h1 svg { width: 0.9em; height: 0.9em; flex: none; }
+.lead { font-size: 18px; color: var(--fg-2); max-width: 34em; margin: 0 0 32px; text-wrap: pretty; }
+.facts { list-style: none; padding: 0; margin: 0 0 32px; display: grid; gap: 16px; max-width: 36em; }
+.facts li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; }
+.facts svg { width: 18px; height: 18px; margin-top: 2px; color: var(--muted-fg); }
+.facts b { font-weight: 600; display: block; }
+.facts span { color: var(--muted-fg); }
+.install { max-width: 36em; }
+.install-label { font-size: 12px; font-weight: 500; color: var(--muted-fg); margin-bottom: 8px; }
+.cmd { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--card);
+  border-radius: 10px; padding: 6px 6px 6px 14px; font-family: var(--mono); font-size: 13.5px; min-width: 0; }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+.cmd code::before { content: "> "; color: var(--muted-fg); }
+.btn { border: 1px solid var(--border); background: var(--card); border-radius: 7px; padding: 5px 10px; font-size: 12.5px;
+  font-weight: 500; font-family: var(--sans); cursor: pointer; flex: none; }
+.btn:hover { background: var(--muted); }
+.fine { font-size: 13px; color: var(--muted-fg); margin: 10px 0 0; }
+
+/* ---- stage: a corner of the Windows desktop ---- */
+.stage { position: relative; border-radius: 16px; background-color: var(--stage);
+  background-image: radial-gradient(var(--stage-dot) 1px, transparent 1px); background-size: 18px 18px;
+  border: 1px solid var(--border); padding: 28px 24px 0; display: flex; flex-direction: column; align-items: flex-end;
+  overflow: hidden; min-width: 0; }
+.taskbar { align-self: stretch; margin: 14px -24px 0; height: 44px; background: var(--taskbar); border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 12px; font-size: 12px; color: var(--fg-2); }
+.tray { width: 34px; height: 34px; border: 0; background: transparent; border-radius: 6px; display: grid; place-items: center; cursor: pointer; }
+.tray:hover, .tray[aria-expanded="true"] { background: var(--muted); }
+.tray svg { width: 20px; height: 20px; }
+.clock { text-align: right; line-height: 1.25; padding: 0 6px; }
+.hint { position: absolute; left: 24px; top: 26px; font-size: 12.5px; color: var(--muted-fg); max-width: 13em; }
+@media (max-width: 520px) {
+  .stage { padding: 16px 10px 0; }
+  .taskbar { margin: 14px -10px 0; }
+  .hint { display: none; }
+}
+
+/* ---- panel: shadcn/ui pieces ---- */
+.panel { width: 400px; max-width: 100%; background: var(--panel); border-radius: 12px; box-shadow: var(--shadow);
+  border: 1px solid var(--border); padding: 12px 0 12px; transform-origin: bottom right;
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(.2,.8,.2,1); }
+.panel[data-open="false"] { opacity: 0; transform: translateY(14px) scale(.98); pointer-events: none; visibility: hidden; }
+.p-head { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px 14px; }
+.p-head .name { font-weight: 600; font-size: 15px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; border: 1px solid var(--border);
+  border-radius: 6px; padding: 1px 8px; color: var(--fg-2); white-space: nowrap; }
+.badge i { width: 6px; height: 6px; border-radius: 50%; display: block; }
+.p-head .spacer { flex: 1; }
+.ghost { width: 30px; height: 30px; border: 0; background: transparent; border-radius: 7px; display: grid; place-items: center;
+  color: var(--fg-2); cursor: pointer; }
+.ghost:hover { background: var(--muted); }
+.ghost svg { width: 16px; height: 16px; }
+.ghost[aria-pressed="true"] { color: var(--fg); }
+
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--muted); border-radius: 10px; padding: 3px; }
+.tabs button { border: 1px solid transparent; background: transparent; border-radius: 7px; padding: 5px 0; color: var(--muted-fg);
+  font-weight: 500; cursor: pointer; transition: color 120ms; }
+.tabs button:hover { color: var(--fg-2); }
+.tabs button[aria-selected="true"] { background: var(--active); border-color: var(--active-border); color: var(--fg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+.tabs.small button { font-size: 12.5px; padding: 4px 0; }
+.main-tabs { margin: 0 12px 2px; }
+.p-body { padding: 0 12px; display: grid; gap: 10px; margin-top: 10px; }
+.controls { display: grid; grid-template-columns: 45fr 55fr; gap: 8px; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.card-head h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.card-head .note { margin-left: auto; font-size: 12.5px; color: var(--muted-fg); }
+.dot { width: 8px; height: 8px; border-radius: 50%; }
+.sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
+
+.limit + .limit { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.limit-top { display: flex; align-items: center; gap: 8px; }
+.limit-top .label { font-weight: 600; color: var(--fg-2); }
+.limit-top .value { margin-left: auto; display: flex; align-items: baseline; gap: 4px; }
+.limit-top .value b { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
+.limit-top .value span { font-size: 12.5px; color: var(--muted-fg); }
+.progress { height: 8px; border-radius: 99px; background: var(--muted); overflow: hidden; margin: 10px 0 8px; }
+.progress.thin { height: 4px; margin: 6px 0 0; }
+.progress > div { height: 100%; border-radius: inherit; min-width: 4px; }
+.limit-foot { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--muted-fg); flex-wrap: wrap; }
+.limit-foot .fast { color: var(--fg-2); }
+
+.eyebrow { font-size: 12.5px; color: var(--muted-fg); }
+.hero { font-size: 40px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; margin: 4px 0 6px; }
+.cost { font-size: 12.5px; color: var(--fg-2); }
+.cost-note { font-size: 12.5px; color: var(--muted-fg); margin-top: 2px; }
+.split { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }
+.split .who { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted-fg); }
+.split .amt { font-weight: 600; margin-top: 2px; }
+.split .amt span { font-weight: 400; font-size: 12.5px; color: var(--muted-fg); margin-left: 4px; }
+
+.chart-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
+.chart-head h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.chart-head p { margin: 0; font-size: 12.5px; color: var(--muted-fg); }
+.legend { margin-left: auto; display: flex; gap: 12px; font-size: 12.5px; color: var(--fg-2); padding-top: 2px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--muted-fg); font-size: 11px; font-family: var(--sans); }
+.chart .peak { fill: var(--fg-2); }
+.chart .grid { stroke: var(--border); stroke-dasharray: 3 3; }
+.chart .axis { stroke: var(--border); }
+.chart .band { fill: var(--band); }
+.chart .hit { fill: transparent; cursor: crosshair; }
+.tip { position: absolute; top: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+  font-size: 12.5px; pointer-events: none; box-shadow: 0 6px 16px -6px rgb(0 0 0 / .25); min-width: 120px; z-index: 2; }
+.tip b { font-weight: 600; display: block; margin-bottom: 2px; }
+.tip .row { display: flex; align-items: center; gap: 6px; }
+.tip .row span:nth-child(2) { color: var(--muted-fg); }
+.tip .row strong { margin-left: auto; font-weight: 600; padding-left: 14px; }
+.tip .c { color: var(--muted-fg); margin-top: 2px; }
+details.table { margin-top: 8px; font-size: 12.5px; color: var(--muted-fg); }
+details.table summary { cursor: pointer; }
+.table-scroll { max-height: 180px; overflow: auto; margin-top: 6px; }
+details.table table { width: 100%; border-collapse: collapse; }
+details.table th, details.table td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--border); }
+details.table th:first-child, details.table td:first-child { text-align: left; }
+details.table td { color: var(--fg-2); }
+
+.model + .model { margin-top: 12px; }
+.model-top { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
+.model-top .m { color: var(--fg-2); font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.model-top .t { margin-left: auto; font-weight: 600; font-size: 13.5px; color: var(--fg); }
+.model-top .usd { color: var(--muted-fg); min-width: 62px; text-align: right; }
+.p-foot { padding: 10px 16px 0; font-size: 12.5px; color: var(--muted-fg); }
+
+@media (prefers-reduced-motion: reduce) { .panel { transition: none; } }
+</style>
+
+<main class="wrap">
+  <section class="pitch">
+    <div class="chips"><span class="chip">Windows 10 / 11</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Python 3.11+</span></div>
+    <h1>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6" fill="#14171E"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#3A3F4D" stroke-width="2.4"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#D2734A" stroke-width="2.4" stroke-dasharray="33.5 46.5" transform="rotate(-90 12 12)"/><path d="M9.3 8.8 12 12.6l2.7-3.8M12 12.6V16" fill="none" stroke="#F4F5F7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      yAI Usage
+    </h1>
+    <p class="lead">Claude Code ve Codex limitlerinin ne kadarı kaldı, bu hızla yeter mi, son günlerde ne kadar token yaktın? Görev çubuğunun üstünden açılan küçük bir panel.</p>
+    <ul class="facts">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <div><b>Oturum jetonuna dokunmaz</b><span>Claude limitleri, Claude Code'un status line'a verdiği resmi <code>rate_limits</code> alanından okunur. Hesap yok, telemetri yok.</span></div></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+        <div><b>Token ve maliyet, gün gün</b><span>Yerel günlüklerden okunur, API fiyatlarıyla tahmini maliyeti gösterilir. Mesaj içerikleri saklanmaz.</span></div></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6z"/></svg>
+        <div><b>Yalnızca Python'un kendisi</b><span>Paket yok, derlenmiş dosya yok. İmzalı <code>pythonw.exe</code> ile çalışır, Smart App Control açıkken de.</span></div></li>
+    </ul>
+    <div class="install">
+      <div class="install-label">Kurulum, proje klasöründe</div>
+      <div class="cmd"><code id="cmd">python install.py</code><button class="btn" id="copy" type="button">Kopyala</button></div>
+      <p class="fine">Önce denemek için: <code>python demo.pyw</code>. Hiçbir şey kurmaz, okumaz, yazmaz.</p>
+    </div>
+  </section>
+
+  <section class="stage" aria-label="Canlı demo">
+    <p class="hint">Bu panel canlı bir demo. Sayılar örnek veridir. Sekmeleri ve grafiği deneyebilirsin.</p>
+    <div class="panel" id="panel" data-open="true">
+      <div class="p-head">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6" fill="#14171E"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#3A3F4D" stroke-width="2.4"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#D2734A" stroke-width="2.4" stroke-dasharray="33.5 46.5" transform="rotate(-90 12 12)"/><path d="M9.3 8.8 12 12.6l2.7-3.8M12 12.6V16" fill="none" stroke="#F4F5F7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="name">yAI Usage</span>
+        <span class="badge">Demo · örnek veri</span>
+        <span class="spacer"></span>
+        <button class="ghost" type="button" aria-label="Yenile" id="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button>
+        <button class="ghost" type="button" aria-label="Açık tut" aria-pressed="true" id="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.8V4h6v6.8l3 3.2v3H6v-3z"/></svg></button>
+      </div>
+      <div class="tabs main-tabs" role="tablist" id="mainTabs">
+        <button role="tab" id="tab-limits" aria-selected="true" data-tab="limits" type="button">Limitler</button>
+        <button role="tab" id="tab-tokens" aria-selected="false" data-tab="tokens" type="button">Tokenler</button>
+      </div>
+      <div class="p-body" id="body"></div>
+      <div class="p-foot" id="foot"></div>
+    </div>
+    <div class="taskbar">
+      <button class="tray" type="button" id="tray" aria-expanded="true" aria-controls="panel" title="Claude 5 saatlik: %38 kaldı">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#14171E"/><circle cx="12" cy="12" r="7.6" fill="none" stroke="#3A3F4D" stroke-width="3"/><circle cx="12" cy="12" r="7.6" fill="none" style="stroke:var(--good)" stroke-width="3" stroke-dasharray="18.1 47.8" transform="rotate(-90 12 12)"/></svg>
+      </button>
+      <div class="clock num">15:00<br>15.12.2026</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const D = {"views":{"7-all":{"total":204506422,"cost":164.79,"unpriced":1018280,"byTool":{"claude":[180814217,139.03],"codex":[23692205,25.76]},"days":[["2026-12-09",27974202,2411707,24.36],["2026-12-10",43623116,6974632,39.82],["2026-12-11",37900729,5789426,35.83],["2026-12-12",19745447,3433586,19.02],["2026-12-13",0,0,0.0],["2026-12-14",32144848,0,24.74],["2026-12-15",19425875,5082854,21.01]],"byModel":[["claude-opus-5-5","claude",154593754,128.31],["claude-sonnet-5-5","claude",22500533,10.55],["gpt-6-sol","codex",18374607,11.36],["gpt-6-astra","codex",4299318,14.4],["claude-haiku-5-5","claude",3719930,0.17],["codex-auto-review","codex",1018280,null]]},"7-claude":{"total":180814217,"cost":139.03,"unpriced":0,"byTool":{"claude":[180814217,139.03],"codex":[0,0.0]},"days":[["2026-12-09",27974202,0,21.6],["2026-12-10",43623116,0,33.01],["2026-12-11",37900729,0,29.43],["2026-12-12",19745447,0,15.36],["2026-12-13",0,0,0.0],["2026-12-14",32144848,0,24.74],["2026-12-15",19425875,0,14.88]],"byModel":[["claude-opus-5-5","claude",154593754,128.31],["claude-sonnet-5-5","claude",22500533,10.55],["claude-haiku-5-5","claude",3719930,0.17]]},"7-codex":{"total":23692205,"cost":25.76,"unpriced":1018280,"byTool":{"claude":[0,0.0],"codex":[23692205,25.76]},"days":[["2026-12-09",0,2411707,2.76],["2026-12-10",0,6974632,6.81],["2026-12-11",0,5789426,6.4],["2026-12-12",0,3433586,3.66],["2026-12-13",0,0,0.0],["2026-12-14",0,0,0.0],["2026-12-15",0,5082854,6.13]],"byModel":[["gpt-6-sol","codex",18374607,11.36],["gpt-6-astra","codex",4299318,14.4],["codex-auto-review","codex",1018280,null]]},"30-all":{"total":804901824,"cost":640.28,"unpriced":2801601,"byTool":{"claude":[738301899,568.51],"codex":[66599925,71.77]},"days":[["2026-11-16",52674816,6080771,47.16],["2026-11-17",26857205,2192276,22.92],["2026-11-18",25776127,0,19.87],["2026-11-19",0,0,0.0],["2026-11-20",26801196,5404668,25.86],["2026-11-21",0,0,0.0],["2026-11-22",0,0,0.0],["2026-11-23",43137966,3138057,36.12],["2026-11-24",21770304,0,16.86],["2026-11-25",53126512,2144238,43.34],["2026-11-26",39641878,4158628,34.6],["2026-11-27",43828246,0,33.2],["2026-11-28",20373778,934332,16.69],["2026-11-29",0,0,0.0],["2026-11-30",17122567,2432104,15.75],["2026-12-01",37794178,0,28.76],["2026-12-02",13931311,5557633,17.58],["2026-12-03",46558642,3589905,40.15],["2026-12-04",20722277,5285435,22.14],["2026-12-05",11698080,0,9.1],["2026-12-06",24560834,1989673,21.29],["2026-12-07",31111765,0,24.1],["2026-12-08",0,0,0.0],["2026-12-09",27974202,2411707,24.36],["2026-12-10",43623116,6974632,39.82],["2026-12-11",37900729,5789426,35.83],["2026-12-12",19745447,3433586,19.02],["2026-12-13",0,0,0.0],["2026-12-14",32144848,0,24.74],["2026-12-15",19425875,5082854,21.01]],"byModel":[["claude-opus-5-5","claude",633588598,525.85],["claude-sonnet-5-5","claude",89476134,41.96],["gpt-6-sol","codex",51958544,32.11],["claude-haiku-5-5","claude",15237167,0.7],["gpt-6-astra","codex",11839780,39.66],["codex-auto-review","codex",2801601,null]]},"30-claude":{"total":738301899,"cost":568.51,"unpriced":0,"byTool":{"claude":[738301899,568.51],"codex":[0,0.0]},"days":[["2026-11-16",52674816,0,41.21],["2026-11-17",26857205,0,20.79],["2026-11-18",25776127,0,19.87],["2026-11-19",0,0,0.0],["2026-11-20",26801196,0,20.43],["2026-11-21",0,0,0.0],["2026-11-22",0,0,0.0],["2026-11-23",43137966,0,32.77],["2026-11-24",21770304,0,16.86],["2026-11-25",53126512,0,41.09],["2026-11-26",39641878,0,30.44],["2026-11-27",43828246,0,33.2],["2026-11-28",20373778,0,15.58],["2026-11-29",0,0,0.0],["2026-11-30",17122567,0,13.17],["2026-12-01",37794178,0,28.76],["2026-12-02",13931311,0,10.83],["2026-12-03",46558642,0,36.33],["2026-12-04",20722277,0,15.82],["2026-12-05",11698080,0,9.1],["2026-12-06",24560834,0,19.13],["2026-12-07",31111765,0,24.1],["2026-12-08",0,0,0.0],["2026-12-09",27974202,0,21.6],["2026-12-10",43623116,0,33.01],["2026-12-11",37900729,0,29.43],["2026-12-12",19745447,0,15.36],["2026-12-13",0,0,0.0],["2026-12-14",32144848,0,24.74],["2026-12-15",19425875,0,14.88]],"byModel":[["claude-opus-5-5","claude",633588598,525.85],["claude-sonnet-5-5","claude",89476134,41.96],["claude-haiku-5-5","claude",15237167,0.7]]},"30-codex":{"total":66599925,"cost":71.77,"unpriced":2801601,"byTool":{"claude":[0,0.0],"codex":[66599925,71.77]},"days":[["2026-11-16",0,6080771,5.95],["2026-11-17",0,2192276,2.13],["2026-11-18",0,0,0.0],["2026-11-19",0,0,0.0],["2026-11-20",0,5404668,5.43],["2026-11-21",0,0,0.0],["2026-11-22",0,0,0.0],["2026-11-23",0,3138057,3.35],["2026-11-24",0,0,0.0],["2026-11-25",0,2144238,2.25],["2026-11-26",0,4158628,4.16],["2026-11-27",0,0,0.0],["2026-11-28",0,934332,1.11],["2026-11-29",0,0,0.0],["2026-11-30",0,2432104,2.59],["2026-12-01",0,0,0.0],["2026-12-02",0,5557633,6.75],["2026-12-03",0,3589905,3.82],["2026-12-04",0,5285435,6.31],["2026-12-05",0,0,0.0],["2026-12-06",0,1989673,2.16],["2026-12-07",0,0,0.0],["2026-12-08",0,0,0.0],["2026-12-09",0,2411707,2.76],["2026-12-10",0,6974632,6.81],["2026-12-11",0,5789426,6.4],["2026-12-12",0,3433586,3.66],["2026-12-13",0,0,0.0],["2026-12-14",0,0,0.0],["2026-12-15",0,5082854,6.13]],"byModel":[["gpt-6-sol","codex",51958544,32.11],["gpt-6-astra","codex",11839780,39.66],["codex-auto-review","codex",2801601,null]]},"90-all":{"total":1796013264,"cost":1437.05,"unpriced":6573113,"byTool":{"claude":[1638102369,1265.13],"codex":[157910895,171.92]},"days":[["2026-09-17",17904240,0,14.17],["2026-09-18",27036705,2386303,23.52],["2026-09-19",7494128,1255346,7.1],["2026-09-20",7667299,1958154,8.19],["2026-09-21",25198604,2133024,21.25],["2026-09-22",18557869,0,14.17],["2026-09-23",18559079,1618385,16.1],["2026-09-24",15904240,2167164,14.32],["2026-09-25",8882461,4239602,11.32],["2026-09-26",0,0,0.0],["2026-09-27",0,0,0.0],["2026-09-28",14192330,1900670,13.21],["2026-09-29",0,0,0.0],["2026-09-30",23907942,0,18.52],["2026-10-01",24233869,3010534,21.92],["2026-10-02",0,0,0.0],["2026-10-03",5863545,866590,5.42],["2026-10-04",0,0,0.0],["2026-10-05",22306198,2628294,20.22],["2026-10-06",27009546,0,20.8],["2026-10-07",13122186,4333673,14.99],["2026-10-08",33293160,4334694,30.34],["2026-10-09",0,0,0.0],["2026-10-10",11528143,581286,9.35],["2026-10-11",7601138,0,5.76],["2026-10-12",31646036,2547818,27.22],["2026-10-13",25588534,2741016,23.03],["2026-10-14",16586843,0,13.46],["2026-10-15",32353262,2870763,28.1],["2026-10-16",21786228,1969948,18.98],["2026-10-17",16589615,0,13.0],["2026-10-18",10741532,2000719,10.72],["2026-10-19",41146244,2455076,35.07],["2026-10-20",32676794,0,25.16],["2026-10-21",12407569,428730,10.76],["2026-10-22",0,0,0.0],["2026-10-23",12934391,4663761,15.13],["2026-10-24",0,0,0.0],["2026-10-25",1164417,2177897,2.91],["2026-10-26",12238436,2271127,12.32],["2026-10-27",31270298,2214278,26.86],["2026-10-28",10311741,6726123,15.23],["2026-10-29",35559093,0,27.58],["2026-10-30",25775058,0,20.11],["2026-10-31",0,0,0.0],["2026-11-01",11045774,2826656,11.18],["2026-11-02",0,0,0.0],["2026-11-03",15941926,6014859,18.4],["2026-11-04",40327872,0,31.08],["2026-11-05",24437988,5384724,25.85],["2026-11-06",0,0,0.0],["2026-11-07",14427998,1370724,12.43],["2026-11-08",12606181,1528341,11.11],["2026-11-09",17325640,0,13.62],["2026-11-10",12212614,5099521,15.0],["2026-11-11",15888082,0,12.2],["2026-11-12",0,0,0.0],["2026-11-13",29274434,1415217,24.13],["2026-11-14",5273188,1189953,5.45],["2026-11-15",0,0,0.0],["2026-11-16",52674816,6080771,47.16],["2026-11-17",26857205,2192276,22.92],["2026-11-18",25776127,0,19.87],["2026-11-19",0,0,0.0],["2026-11-20",26801196,5404668,25.86],["2026-11-21",0,0,0.0],["2026-11-22",0,0,0.0],["2026-11-23",43137966,3138057,36.12],["2026-11-24",21770304,0,16.86],["2026-11-25",53126512,2144238,43.34],["2026-11-26",39641878,4158628,34.6],["2026-11-27",43828246,0,33.2],["2026-11-28",20373778,934332,16.69],["2026-11-29",0,0,0.0],["2026-11-30",17122567,2432104,15.75],["2026-12-01",37794178,0,28.76],["2026-12-02",13931311,5557633,17.58],["2026-12-03",46558642,3589905,40.15],["2026-12-04",20722277,5285435,22.14],["2026-12-05",11698080,0,9.1],["2026-12-06",24560834,1989673,21.29],["2026-12-07",31111765,0,24.1],["2026-12-08",0,0,0.0],["2026-12-09",27974202,2411707,24.36],["2026-12-10",43623116,6974632,39.82],["2026-12-11",37900729,5789426,35.83],["2026-12-12",19745447,3433586,19.02],["2026-12-13",0,0,0.0],["2026-12-14",32144848,0,24.74],["2026-12-15",19425875,5082854,21.01]],"byModel":[["claude-opus-5-5","claude",1414537351,1174.01],["claude-sonnet-5-5","claude",191125101,89.63],["gpt-6-sol","codex",122641279,75.79],["claude-haiku-5-5","claude",32439917,1.48],["gpt-6-astra","codex",28696503,96.13],["codex-auto-review","codex",6573113,null]]},"90-claude":{"total":1638102369,"cost":1265.13,"unpriced":0,"byTool":{"claude":[1638102369,1265.13],"codex":[0,0.0]},"days":[["2026-09-17",17904240,0,14.17],["2026-09-18",27036705,0,20.97],["2026-09-19",7494128,0,5.72],["2026-09-20",7667299,0,6.03],["2026-09-21",25198604,0,19.18],["2026-09-22",18557869,0,14.17],["2026-09-23",18559079,0,14.13],["2026-09-24",15904240,0,12.06],["2026-09-25",8882461,0,6.91],["2026-09-26",0,0,0.0],["2026-09-27",0,0,0.0],["2026-09-28",14192330,0,11.26],["2026-09-29",0,0,0.0],["2026-09-30",23907942,0,18.52],["2026-10-01",24233869,0,18.57],["2026-10-02",0,0,0.0],["2026-10-03",5863545,0,4.49],["2026-10-04",0,0,0.0],["2026-10-05",22306198,0,17.47],["2026-10-06",27009546,0,20.8],["2026-10-07",13122186,0,10.0],["2026-10-08",33293160,0,25.45],["2026-10-09",0,0,0.0],["2026-10-10",11528143,0,8.76],["2026-10-11",7601138,0,5.76],["2026-10-12",31646036,0,24.37],["2026-10-13",25588534,0,19.76],["2026-10-14",16586843,0,13.46],["2026-10-15",32353262,0,25.12],["2026-10-16",21786228,0,16.79],["2026-10-17",16589615,0,13.0],["2026-10-18",10741532,0,8.54],["2026-10-19",41146244,0,32.25],["2026-10-20",32676794,0,25.16],["2026-10-21",12407569,0,9.61],["2026-10-22",0,0,0.0],["2026-10-23",12934391,0,9.98],["2026-10-24",0,0,0.0],["2026-10-25",1164417,0,0.47],["2026-10-26",12238436,0,9.47],["2026-10-27",31270298,0,24.27],["2026-10-28",10311741,0,8.0],["2026-10-29",35559093,0,27.58],["2026-10-30",25775058,0,20.11],["2026-10-31",0,0,0.0],["2026-11-01",11045774,0,8.39],["2026-11-02",0,0,0.0],["2026-11-03",15941926,0,12.18],["2026-11-04",40327872,0,31.08],["2026-11-05",24437988,0,19.87],["2026-11-06",0,0,0.0],["2026-11-07",14427998,0,11.03],["2026-11-08",12606181,0,9.65],["2026-11-09",17325640,0,13.62],["2026-11-10",12212614,0,9.5],["2026-11-11",15888082,0,12.2],["2026-11-12",0,0,0.0],["2026-11-13",29274434,0,22.54],["2026-11-14",5273188,0,4.16],["2026-11-15",0,0,0.0],["2026-11-16",52674816,0,41.21],["2026-11-17",26857205,0,20.79],["2026-11-18",25776127,0,19.87],["2026-11-19",0,0,0.0],["2026-11-20",26801196,0,20.43],["2026-11-21",0,0,0.0],["2026-11-22",0,0,0.0],["2026-11-23",43137966,0,32.77],["2026-11-24",21770304,0,16.86],["2026-11-25",53126512,0,41.09],["2026-11-26",39641878,0,30.44],["2026-11-27",43828246,0,33.2],["2026-11-28",20373778,0,15.58],["2026-11-29",0,0,0.0],["2026-11-30",17122567,0,13.17],["2026-12-01",37794178,0,28.76],["2026-12-02",13931311,0,10.83],["2026-12-03",46558642,0,36.33],["2026-12-04",20722277,0,15.82],["2026-12-05",11698080,0,9.1],["2026-12-06",24560834,0,19.13],["2026-12-07",31111765,0,24.1],["2026-12-08",0,0,0.0],["2026-12-09",27974202,0,21.6],["2026-12-10",43623116,0,33.01],["2026-12-11",37900729,0,29.43],["2026-12-12",19745447,0,15.36],["2026-12-13",0,0,0.0],["2026-12-14",32144848,0,24.74],["2026-12-15",19425875,0,14.88]],"byModel":[["claude-opus-5-5","claude",1414537351,1174.01],["claude-sonnet-5-5","claude",191125101,89.63],["claude-haiku-5-5","claude",32439917,1.48]]},"90-codex":{"total":157910895,"cost":171.92,"unpriced":6573113,"byTool":{"claude":[0,0.0],"codex":[157910895,171.92]},"days":[["2026-09-17",0,0,0.0],["2026-09-18",0,2386303,2.55],["2026-09-19",0,1255346,1.38],["2026-09-20",0,1958154,2.16],["2026-09-21",0,2133024,2.07],["2026-09-22",0,0,0.0],["2026-09-23",0,1618385,1.97],["2026-09-24",0,2167164,2.26],["2026-09-25",0,4239602,4.4],["2026-09-26",0,0,0.0],["2026-09-27",0,0,0.0],["2026-09-28",0,1900670,1.95],["2026-09-29",0,0,0.0],["2026-09-30",0,0,0.0],["2026-10-01",0,3010534,3.35],["2026-10-02",0,0,0.0],["2026-10-03",0,866590,0.93],["2026-10-04",0,0,0.0],["2026-10-05",0,2628294,2.74],["2026-10-06",0,0,0.0],["2026-10-07",0,4333673,4.99],["2026-10-08",0,4334694,4.88],["2026-10-09",0,0,0.0],["2026-10-10",0,581286,0.59],["2026-10-11",0,0,0.0],["2026-10-12",0,2547818,2.85],["2026-10-13",0,2741016,3.27],["2026-10-14",0,0,0.0],["2026-10-15",0,2870763,2.97],["2026-10-16",0,1969948,2.19],["2026-10-17",0,0,0.0],["2026-10-18",0,2000719,2.18],["2026-10-19",0,2455076,2.82],["2026-10-20",0,0,0.0],["2026-10-21",0,428730,1.15],["2026-10-22",0,0,0.0],["2026-10-23",0,4663761,5.14],["2026-10-24",0,0,0.0],["2026-10-25",0,2177897,2.44],["2026-10-26",0,2271127,2.85],["2026-10-27",0,2214278,2.58],["2026-10-28",0,6726123,7.23],["2026-10-29",0,0,0.0],["2026-10-30",0,0,0.0],["2026-10-31",0,0,0.0],["2026-11-01",0,2826656,2.79],["2026-11-02",0,0,0.0],["2026-11-03",0,6014859,6.22],["2026-11-04",0,0,0.0],["2026-11-05",0,5384724,5.98],["2026-11-06",0,0,0.0],["2026-11-07",0,1370724,1.4],["2026-11-08",0,1528341,1.46],["2026-11-09",0,0,0.0],["2026-11-10",0,5099521,5.5],["2026-11-11",0,0,0.0],["2026-11-12",0,0,0.0],["2026-11-13",0,1415217,1.59],["2026-11-14",0,1189953,1.29],["2026-11-15",0,0,0.0],["2026-11-16",0,6080771,5.95],["2026-11-17",0,2192276,2.13],["2026-11-18",0,0,0.0],["2026-11-19",0,0,0.0],["2026-11-20",0,5404668,5.43],["2026-11-21",0,0,0.0],["2026-11-22",0,0,0.0],["2026-11-23",0,3138057,3.35],["2026-11-24",0,0,0.0],["2026-11-25",0,2144238,2.25],["2026-11-26",0,4158628,4.16],["2026-11-27",0,0,0.0],["2026-11-28",0,934332,1.11],["2026-11-29",0,0,0.0],["2026-11-30",0,2432104,2.59],["2026-12-01",0,0,0.0],["2026-12-02",0,5557633,6.75],["2026-12-03",0,3589905,3.82],["2026-12-04",0,5285435,6.31],["2026-12-05",0,0,0.0],["2026-12-06",0,1989673,2.16],["2026-12-07",0,0,0.0],["2026-12-08",0,0,0.0],["2026-12-09",0,2411707,2.76],["2026-12-10",0,6974632,6.81],["2026-12-11",0,5789426,6.4],["2026-12-12",0,3433586,3.66],["2026-12-13",0,0,0.0],["2026-12-14",0,0,0.0],["2026-12-15",0,5082854,6.13]],"byModel":[["gpt-6-sol","codex",122641279,75.79],["gpt-6-astra","codex",28696503,96.13],["codex-auto-review","codex",6573113,null]]}},"claude":[{"label":"5 saatlik","left":38,"resetsIn":8040,"level":"good","pace":["fast","Bu hızla 1sa 41dk içinde biter"]},{"label":"7 günlük","left":29,"resetsIn":205200,"level":"warning","pace":["fast","Bu hızla 1g 21sa içinde biter"]}],"codex":[{"label":"5 saatlik","left":88,"resetsIn":11100,"level":"good","pace":["ok","Bu hızla sıfırlanmaya kadar yeter"]},{"label":"7 günlük","left":12,"resetsIn":352800,"level":"critical","pace":["fast","Bu hızla 9sa 32dk içinde biter"]}],"claudeAge":180,"codexAge":2460,"codexPlan":"Plus"};
+const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const NAMES = { claude: "Claude", codex: "Codex" };
+const WORD = { good: "", warning: "Azalıyor", critical: "Kritik" };
+const state = { tab: "limits", period: 30, source: "all" };
+const loadedAt = Date.now();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// The same formatting rules as yaiusage/stats.py.
+const UNITS = [[1e3, "K"], [1e6, "M"], [1e9, "B"], [1e12, "T"]];
+function short(x) { let t = x.toFixed(1); if (parseFloat(t) >= 10) t = x.toFixed(0); return t; }
+function fmtTokens(v) {
+  v = Math.max(0, Math.round(v));
+  if (v < 1000) return String(v);
+  let i = 0;
+  UNITS.forEach(([size], k) => { if (v >= size) i = k; });
+  let t = short(v / UNITS[i][0]);
+  if (parseFloat(t) >= 1000 && i + 1 < UNITS.length) { i += 1; t = short(v / UNITS[i][0]); }
+  return (t + UNITS[i][1]).replace(".", ",");
+}
+function fmtMoney(v) {
+  v = Math.max(0, v);
+  if (Math.round(v * 100) / 100 >= 1000) return "$" + String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return "$" + v.toFixed(2).replace(".", ",");
+}
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  if (d) return `${d}g ${h}sa`;
+  if (h) return `${h}sa ${m}dk`;
+  return `${Math.max(m, 1)}dk`;
+}
+function fmtAge(sec) { return sec < 90 ? "az önce" : `${fmtDuration(sec)} önce`; }
+function fmtDay(iso) { const [, mo, d] = iso.split("-").map(Number); return `${d} ${MONTHS[mo - 1]}`; }
+function niceCeiling(v) {
+  if (v <= 0) return 1;
+  const p = 10 ** (String(Math.floor(v)).length - 1);
+  for (const s of [1, 2, 5, 10]) if (v <= s * p) return s * p;
+  return 10 * p;
+}
+const elapsed = () => (Date.now() - loadedAt) / 1000;
+
+function tabs(options, value, key, cls = "") {
+  return `<div class="tabs small ${cls}" role="tablist">${options.map(([k, t]) =>
+    `<button type="button" role="tab" aria-selected="${k === value}" data-${key}="${k}">${t}</button>`).join("")}</div>`;
+}
+
+function limitCard(title, tool, windows, note) {
+  const rows = windows.map((w) => {
+    const resets = Math.max(0, w.resetsIn - elapsed());
+    const word = WORD[w.level];
+    const pace = w.pace ? `<span class="${w.pace[0] === "fast" ? "fast" : ""}">${esc(w.pace[1])}</span>` : "";
+    return `<div class="limit">
+      <div class="limit-top"><span class="label">${w.label}</span>
+        ${word ? `<span class="badge"><i style="background:var(--${w.level})"></i>${word}</span>` : ""}
+        <span class="value num"><b>%${w.left}</b><span>kaldı</span></span></div>
+      <div class="progress" role="progressbar" aria-label="${title} ${w.label} kalan" aria-valuenow="${w.left}" aria-valuemin="0" aria-valuemax="100">
+        <div style="width:${w.left}%;background:var(--${w.level})"></div></div>
+      <div class="limit-foot num"><span>${fmtDuration(resets)} sonra sıfırlanır</span>${pace}</div></div>`;
+  }).join("");
+  return `<div class="card"><div class="card-head"><i class="dot" style="background:var(--${tool})"></i><h3>${title}</h3>
+    <span class="note">${note}</span></div>${rows}</div>`;
+}
+
+function renderLimits() {
+  $("body").innerHTML =
+    limitCard("Claude", "claude", D.claude, `${fmtAge(D.claudeAge + elapsed())} okundu`) +
+    limitCard("Codex", "codex", D.codex, `${D.codexPlan} · ${fmtAge(D.codexAge + elapsed())} okundu`);
+  $("foot").textContent = "Demo: tüm sayılar örnek veridir. Gerçek uygulamada Claude sayıları Claude Code'un status line'ından gelir.";
+}
+
+function tools() { return ["claude", "codex"].filter((t) => state.source === "all" || state.source === t); }
+
+function chartSvg(view) {
+  const W = 344, H = 168, L = 40, R = W - 4, T = 14, B = H - 22;
+  const days = view.days;
+  const totals = days.map((d) => d[1] + d[2]);
+  const peak = Math.max(0, ...totals);
+  const ceil = niceCeiling(peak);
+  const step = (R - L) / days.length;
+  const bar = Math.max(2, Math.min(16, step * 0.68));
+  const gap = bar > 5 ? 2 : 1;
+  const y = (v) => (B - T) * v / ceil;
+  let out = `<rect class="band" id="band" x="0" y="${T - 6}" width="0" height="${B - T + 6}" rx="3"/>`;
+  for (const f of [0.5, 1]) {
+    const gy = B - (B - T) * f;
+    out += `<line class="grid" x1="${L}" x2="${R}" y1="${gy}" y2="${gy}"/><text x="${L - 8}" y="${gy + 4}" text-anchor="end">${fmtTokens(ceil * f)}</text>`;
+  }
+  out += `<line class="axis" x1="${L}" x2="${R}" y1="${B}" y2="${B}"/><text x="${L - 8}" y="${B + 4}" text-anchor="end">0</text>`;
+  let peakAt = null;
+  days.forEach((d, i) => {
+    const cx = L + step * (i + 0.5);
+    const parts = [["claude", d[1]], ["codex", d[2]]].filter(([, v]) => v > 0);
+    let base = B;
+    parts.forEach(([tool, v], n) => {
+      const h = Math.max(1, y(v));
+      const x0 = cx - bar / 2, top = base - h;
+      const r = n === parts.length - 1 ? Math.min(4, bar / 2, h) : 0;
+      out += r >= 1
+        ? `<path style="fill:var(--${tool})" d="M${x0} ${base}V${top + r}Q${x0} ${top} ${x0 + r} ${top}H${x0 + bar - r}Q${x0 + bar} ${top} ${x0 + bar} ${top + r}V${base}Z"/>`
+        : `<rect style="fill:var(--${tool})" x="${x0}" y="${top}" width="${bar}" height="${h}"/>`;
+      base = top - gap;
+    });
+    if (peak && totals[i] === peak) peakAt = [cx, base];
+  });
+  if (peakAt) {
+    const anchor = peakAt[0] > R - 24 ? "end" : peakAt[0] < L + 24 ? "start" : "middle";
+    out += `<text class="peak" x="${peakAt[0]}" y="${peakAt[1] - 5}" text-anchor="${anchor}">${fmtTokens(peak)}</text>`;
+  }
+  const every = { 7: 1, 30: 7, 90: 21 }[state.period];
+  for (let i = days.length - 1; i >= 0; i -= every) {
+    const cx = L + step * (i + 0.5);
+    if (cx - L < 14) continue;
+    const last = i === days.length - 1;
+    out += `<text x="${last ? cx + bar / 2 : cx}" y="${B + 16}" text-anchor="${last ? "end" : "middle"}">${fmtDay(days[i][0])}</text>`;
+  }
+  days.forEach((d, i) => { out += `<rect class="hit" data-i="${i}" x="${L + step * i}" y="${T - 6}" width="${step}" height="${B - T + 10}"/>`; });
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Günlük token kullanımı, son ${state.period} gün">${out}</svg>`, L, step, W };
+}
+
+function renderTokens() {
+  const view = D.views[`${state.period}-${state.source}`];
+  const ts = tools();
+  const chart = chartSvg(view);
+  const split = ts.map((t) => `<div><div class="who"><i class="sw" style="background:var(--${t})"></i>${NAMES[t]}</div>
+    <div class="amt num">${fmtTokens(view.byTool[t][0])}<span>${fmtMoney(view.byTool[t][1])}</span></div></div>`).join("");
+  const top = view.byModel.length ? view.byModel[0][2] : 1;
+  const models = view.byModel.slice(0, 8).map(([m, t, n, c]) => `<div class="model">
+      <div class="model-top"><span class="m">${esc(m)}</span><span class="t num">${fmtTokens(n)}</span><span class="usd num">${c === null ? "fiyat yok" : fmtMoney(c)}</span></div>
+      <div class="progress thin"><div style="width:${(100 * n / top).toFixed(2)}%;background:var(--${t})"></div></div></div>`).join("")
+    || `<div class="eyebrow">Bu aralıkta kullanım yok.</div>`;
+  const rows = view.days.slice().reverse().map((d) => `<tr><td>${fmtDay(d[0])}</td>${ts.map((t) => `<td class="num">${fmtTokens(t === "claude" ? d[1] : d[2])}</td>`).join("")}<td class="num">${fmtMoney(d[3])}</td></tr>`).join("");
+  $("body").innerHTML = `
+    <div class="controls">${tabs([[7, "7 gün"], [30, "30 gün"], [90, "90 gün"]], state.period, "period")}${tabs([["all", "Tümü"], ["claude", "Claude"], ["codex", "Codex"]], state.source, "source")}</div>
+    <div class="card"><div class="eyebrow">Toplam token · son ${state.period} gün</div>
+      <div class="hero num">${fmtTokens(view.total)}</div>
+      <div class="cost num">≈ ${fmtMoney(view.cost)} API fiyatlarıyla, önbellek dahil</div>
+      ${view.unpriced ? `<div class="cost-note num">Fiyatı bilinmeyen ${fmtTokens(view.unpriced)} token maliyete katılmadı</div>` : ""}
+      <div class="split">${split}</div></div>
+    <div class="card"><div class="chart-head"><div><h3>Günlük kullanım</h3><p>Token, son ${state.period} gün</p></div>
+      <div class="legend">${ts.map((t) => `<span><i class="sw" style="background:var(--${t})"></i>${NAMES[t]}</span>`).join("")}</div></div>
+      <div class="chart" id="chart">${chart.svg}<div class="tip" id="tip" hidden></div></div>
+      <details class="table"><summary>Tablo olarak göster</summary><div class="table-scroll"><table>
+        <thead><tr><th>Gün</th>${ts.map((t) => `<th>${NAMES[t]}</th>`).join("")}<th>Maliyet</th></tr></thead><tbody>${rows}</tbody></table></div></details></div>
+    <div class="card"><div class="card-head"><h3>Modele göre</h3></div>${models}</div>`;
+  $("foot").textContent = "Demo: tüm sayılar örnek veridir. Maliyet, API fiyatlarıyla bir tahmindir.";
+  wireChart(view, chart);
+}
+
+function wireChart(view, chart) {
+  const wrap = $("chart"), tip = $("tip"), band = $("band");
+  const show = (i) => {
+    const d = view.days[i];
+    band.setAttribute("x", chart.L + chart.step * i + 0.5);
+    band.setAttribute("width", Math.max(1, chart.step - 1));
+    const rows = tools().map((t) => [t, t === "claude" ? d[1] : d[2]]).filter(([, v]) => v);
+    tip.innerHTML = `<b>${fmtDay(d[0])}</b>` + (rows.length ? rows.map(([t, v]) =>
+      `<div class="row"><i class="sw" style="background:var(--${t})"></i><span>${NAMES[t]}</span><strong class="num">${fmtTokens(v)}</strong></div>`).join("")
+      : `<div class="c">Kullanım yok</div>`) + (d[3] ? `<div class="c num">≈ ${fmtMoney(d[3])}</div>` : "");
+    tip.hidden = false;
+    const scale = wrap.clientWidth / chart.W;
+    const cx = (chart.L + chart.step * (i + 0.5)) * scale;
+    const right = cx + 12 + tip.offsetWidth < wrap.clientWidth;
+    tip.style.left = `${right ? cx + 12 : cx - 12 - tip.offsetWidth}px`;
+  };
+  const hide = () => { tip.hidden = true; band.setAttribute("width", 0); };
+  wrap.querySelectorAll(".hit").forEach((r) => {
+    r.addEventListener("pointerenter", () => show(+r.dataset.i));
+    r.addEventListener("pointerdown", () => show(+r.dataset.i));
+  });
+  wrap.addEventListener("pointerleave", hide);
+}
+
+function render() {
+  document.querySelectorAll("#mainTabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
+  state.tab === "limits" ? renderLimits() : renderTokens();
+}
+
+$("mainTabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]");
+  if (b && b.dataset.tab !== state.tab) { state.tab = b.dataset.tab; render(); }
+});
+$("body").addEventListener("click", (e) => {
+  const p = e.target.closest("button[data-period]"), s = e.target.closest("button[data-source]");
+  if (p) { state.period = +p.dataset.period; render(); }
+  if (s) { state.source = s.dataset.source; render(); }
+});
+$("tray").addEventListener("click", () => {
+  const open = $("panel").dataset.open !== "true";
+  $("panel").dataset.open = open;
+  $("tray").setAttribute("aria-expanded", open);
+});
+$("pin").addEventListener("click", (e) => {
+  const b = e.currentTarget;
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+});
+$("refresh").addEventListener("click", render);
+$("copy").addEventListener("click", async () => {
+  const b = $("copy");
+  try { await navigator.clipboard.writeText($("cmd").textContent); b.textContent = "Kopyalandı"; }
+  catch { const r = document.createRange(); r.selectNodeContents($("cmd")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Seçildi"; }
+  setTimeout(() => { b.textContent = "Kopyala"; }, 1600);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("pin").getAttribute("aria-pressed") !== "true") { $("panel").dataset.open = false; $("tray").setAttribute("aria-expanded", false); }
+});
+setInterval(() => { if (state.tab === "limits") renderLimits(); }, 30000);
+render();
+</script>

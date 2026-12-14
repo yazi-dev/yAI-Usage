@@ -16,22 +16,32 @@ def _group(number, separator="."):
     return f"{number:,}".replace(",", separator)
 
 
+_UNITS = ((1e3, "K"), (1e6, "M"), (1e9, "B"), (1e12, "T"))
+
+
+def _short(scaled):
+    """One decimal below 10, none above. Decided after rounding, so 9,96 becomes 10, not 10,0."""
+    text = f"{scaled:.1f}"
+    return f"{scaled:.0f}" if float(text) >= 10 else text
+
+
 def fmt_tokens(value):
-    """7000000000 -> 7,0B   572000000 -> 572M   12300 -> 12,3K"""
-    if value >= 1_000_000_000:
-        text = f"{value / 1e9:.1f}B"
-    elif value >= 1_000_000:
-        text = f"{value / 1e6:.1f}M" if value < 10e6 else f"{value / 1e6:.0f}M"
-    elif value >= 1000:
-        text = f"{value / 1e3:.1f}K" if value < 10e3 else f"{value / 1e3:.0f}K"
-    else:
-        text = str(int(value))
-    return text.replace(".", ",")
+    """7000000000 -> 7,0B   572000000 -> 572M   12300 -> 12K   999960 -> 1,0M"""
+    value = max(0, int(round(value)))
+    if value < 1000:
+        return str(value)
+    index = max(i for i, (size, _) in enumerate(_UNITS) if value >= size)
+    text = _short(value / _UNITS[index][0])
+    if float(text) >= 1000 and index + 1 < len(_UNITS):   # 999.960 would round to "1000K"
+        index += 1
+        text = _short(value / _UNITS[index][0])
+    return (text + _UNITS[index][1]).replace(".", ",")
 
 
 def fmt_money(value):
-    """3560.4 -> $3.560   12.5 -> $12,50"""
-    if value >= 1000:
+    """3560.4 -> $3.560   12.5 -> $12,50   999.996 -> $1.000"""
+    value = max(0.0, value)
+    if round(value, 2) >= 1000:
         return "$" + _group(int(round(value)))
     return "$" + f"{value:.2f}".replace(".", ",")
 

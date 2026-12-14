@@ -35,22 +35,57 @@ def _mix(a, b, t):
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
 
 
-def rounded_rect_png(width, height, radius, fill, background):
-    """Only the corners cost per-pixel work, so full-width cards stay instant."""
-    fill_rgb, back_rgb = rgb(fill), rgb(background)
-    radius = min(radius, min(width, height) / 2)
-    corner = int(radius + 0.999)
-    samples = 4
-    rows = []
+def rounded_rect_png(width, height, radius, fill, background=None, border=None, border_width=1, top_only=False):
+    """A rounded rectangle, optionally with a border. With no background the corners are transparent.
+
+    `top_only` rounds just the top corners: a bar anchored to a chart baseline. Only the corner
+    blocks cost per-pixel work, so full-width cards stay instant.
+    """
+    width, height = max(1, int(width)), max(1, int(height))
+    fill_c = rgb(fill)
+    back_c = rgb(background) if background else None
+    edge_c = rgb(border) if border else fill_c
+    bw = int(border_width) if border else 0
+    radius = max(0, min(radius, min(width, height) // 2))
+    inner = max(0.0, radius - bw)
+    corner = min(max(int(radius + 0.999), bw), width // 2, height // 2)
+    n = 4
+
+    def cover(x, y, inset, r):
+        """Share of pixel (x, y) inside the rectangle inset by `inset` with corner radius `r`."""
+        hits = 0
+        for sy in range(n):
+            py = y + (sy + .5) / n
+            for sx in range(n):
+                px = x + (sx + .5) / n
+                if px < inset or py < inset:
+                    continue
+                dx, dy = radius - px, radius - py
+                if dx > 0 and dy > 0 and dx * dx + dy * dy > r * r:
+                    continue
+                hits += 1
+        return hits / (n * n)
+
+    def pixel(x, y):
+        outer, inside = cover(x, y, 0, radius), cover(x, y, bw, inner)
+        if back_c is not None:
+            return bytes(_mix(_mix(back_c, edge_c, outer), fill_c, inside)) + b"\xff"
+        if outer <= 0:
+            return b"\0\0\0\0"
+        return bytes(_mix(edge_c, fill_c, min(1.0, inside / outer))) + bytes((round(255 * outer),))
+
+    middle = width - 2 * corner
+    top_rows = []
     for y in range(corner):
-        row = []
-        for x in range(corner):
-            hits = sum((radius - (x + (sx + .5) / samples)) ** 2 + (radius - (y + (sy + .5) / samples)) ** 2 <= radius ** 2
-                       for sy in range(samples) for sx in range(samples))
-            row.append(bytes(_mix(back_rgb, fill_rgb, hits / samples ** 2)) + b"\xff")
-        rows.append(b"".join(row) + (bytes(fill_rgb) + b"\xff") * (width - 2 * corner) + b"".join(reversed(row)))
-    plain = (bytes(fill_rgb) + b"\xff") * width
-    return png_bytes(width, height, b"".join(rows) + plain * (height - 2 * corner) + b"".join(reversed(rows)))
+        left = [pixel(x, y) for x in range(corner)]
+        top_rows.append(b"".join(left) + pixel(corner, y) * middle + b"".join(reversed(left)))
+    side = [pixel(x, corner) for x in range(corner)]
+    plain = b"".join(side) + pixel(corner, corner) * middle + b"".join(reversed(side))
+    if top_only:
+        bottom_rows = [plain] * corner
+    else:
+        bottom_rows = list(reversed(top_rows))
+    return png_bytes(width, height, b"".join(top_rows) + plain * (height - 2 * corner) + b"".join(bottom_rows))
 
 
 def _segment(px, py, ax, ay, bx, by):
