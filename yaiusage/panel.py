@@ -34,7 +34,8 @@ BAND = "#19191D"            # chart hover column, on the card
 TEXT = "#FAFAFA"            # foreground
 TEXT_2 = "#D4D4D8"
 MUTED = "#A1A1AA"           # muted-foreground
-SERIES = {"claude": "#D2734A", "codex": "#6C8CEE"}   # validated on CARD: CVD ΔE 23.8, contrast >= 3:1
+# Validated together on CARD, all pairs: CVD ΔE >= 9.8, normal vision >= 15, contrast >= 3:1.
+SERIES = {"claude": "#D2734A", "codex": "#6C8CEE", "gemini": "#2FA88F"}
 STATUS = {"good": "#2EC98F", "warning": "#E8A33D", "critical": "#F0524A"}
 STATUS_WORD = {"good": "", "warning": "Azalıyor", "critical": "Kritik"}
 ICON_PIN, ICON_PINNED, ICON_REFRESH = "", "", ""
@@ -46,7 +47,7 @@ SCAN_EVERY = 60
 LIMITS_EVERY = 5
 TABS = [("limits", "Limitler"), ("tokens", "Tokenler")]
 PERIODS = [(7, "7 gün"), (30, "30 gün"), (90, "90 gün")]
-SOURCES = [("all", "Tümü"), ("claude", "Claude"), ("codex", "Codex")]
+ALWAYS = ("claude", "codex")      # Gemini appears once its logs are found, so others see no empty filter
 
 dwmapi = C.WinDLL("dwmapi")
 user32 = C.WinDLL("user32", use_last_error=True)
@@ -90,6 +91,7 @@ class Panel:
         self.period = 30
         self.source = "all"
         self.all_events = []
+        self.seen = set(ALWAYS)
         self.codex_report = None
         self.table = prices.load(paths.PRICES, paths.PRICES_SNAPSHOT)
         self.claude_snapshot = None
@@ -98,7 +100,8 @@ class Panel:
         self.scanning = False
         self._hidden_at = 0.0
         self._shapes = {}
-        self.scanner = None if demo else logs.Scanner(paths.SCAN_CACHE, paths.claude_dir(), paths.codex_dir())
+        self.scanner = None if demo else logs.Scanner(paths.SCAN_CACHE, paths.claude_dir(), paths.codex_dir(),
+                                                      paths.gemini_dirs())
         self._scan_lock = threading.Lock()
         if demo:
             started = time.time()
@@ -404,6 +407,9 @@ class Panel:
         if result:
             self.all_events, self.codex_report = result
             self.scanned_at = time.time()
+            self.seen = set(ALWAYS) | {event[logs.TOOL] for event in self.all_events}
+            if self.source not in self.seen and self.source != "all":
+                self.source = "all"
         self.update_tray()
         if self.visible:
             top = self.viewport.yview()[0]
@@ -519,6 +525,9 @@ class Panel:
             note = f"{plan}{stats.fmt_age(now - report['at'])} okundu"
         self.limit_card("Codex", "codex", stats.codex_windows(report, now), note,
                         "Codex günlüğünde limit bilgisi bulunamadı.")
+        if "gemini" in self.seen:
+            self.limit_card("Gemini", "gemini", [], "yalnızca token",
+                            "Gemini CLI limitini yerel dosyalara yazmıyor.")
         footer = ("Claude sayıları Claude Code'un status line'ından gelir; claude.ai sohbetlerinin "
                   "etkisi bir sonraki Claude Code mesajında yansır.")
         if self.demo:
@@ -588,7 +597,10 @@ class Panel:
         self._place()
 
     def _tools(self):
-        return [t for t in stats.TOOLS if self.source in ("all", t)]
+        return [t for t in stats.TOOLS if t in self.seen and self.source in ("all", t)]
+
+    def _sources(self):
+        return [("all", "Tümü")] + [(t, stats.TOOL_NAMES[t]) for t in stats.TOOLS if t in self.seen]
 
     def render_tokens(self):
         s = self.s
@@ -596,9 +608,10 @@ class Panel:
         controls.pack(fill="x", padx=s(12), pady=(s(8), 0))
         gap = s(8)
         total = s(WIDTH - 24)
-        first = (total - gap) * 45 // 100
+        sources = self._sources()
+        first = (total - gap) * (42 if len(sources) > 3 else 45) // 100
         self.segmented(controls, PERIODS, self.period, self.set_period, first).pack(side="left")
-        self.segmented(controls, SOURCES, self.source, self.set_source, total - gap - first).pack(side="right")
+        self.segmented(controls, sources, self.source, self.set_source, total - gap - first).pack(side="right")
         data = stats.aggregate(self.all_events, self.period, self.source, self.table)
         self.summary_card(data)
         self.chart_card(data)
@@ -607,7 +620,9 @@ class Panel:
             self.footer.configure(text="Demo: tüm sayılar örnek veridir. Maliyet, API fiyatlarıyla bir tahmindir.")
             return
         scanned = stats.fmt_age(time.time() - self.scanned_at) if self.scanned_at else "henüz"
-        self.footer.configure(text=f"Bu bilgisayardaki Claude Code ve Codex günlüklerinden, {scanned} tarandı. "
+        names = ", ".join(n for t, n in (("claude", "Claude Code"), ("codex", "Codex"), ("gemini", "Gemini CLI"))
+                          if t in self.seen)
+        self.footer.configure(text=f"Bu bilgisayardaki {names} günlüklerinden, {scanned} tarandı. "
                                    "Maliyet API fiyatlarıyla bir tahmindir, faturan değildir.")
 
     def summary_card(self, data):

@@ -25,7 +25,7 @@ def dump(demo=False):
     if demo:
         events, snapshot, codex = demo_data.events(), demo_data.claude_snapshot(now), demo_data.codex_report(now)
     else:
-        scanner = logs.Scanner(paths.SCAN_CACHE, paths.claude_dir(), paths.codex_dir())
+        scanner = logs.Scanner(paths.SCAN_CACHE, paths.claude_dir(), paths.codex_dir(), paths.gemini_dirs())
         scanner.scan()
         events, codex = scanner.events(), scanner.codex_limits()
         try:
@@ -43,6 +43,8 @@ def dump(demo=False):
             print(f"{name} {window.label}: {window.left:.0f}% left, resets in {stats.fmt_duration(window.resets_at - now)}")
         if not windows:
             print(f"{name}: no limit data yet")
+    if data.by_tool["gemini"][0]:
+        print("Gemini: tokens only, Gemini CLI does not record its limits locally")
     return 0
 
 

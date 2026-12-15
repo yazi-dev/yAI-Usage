@@ -1,4 +1,4 @@
-"""Reads token counts out of local Claude Code and Codex session logs.
+"""Reads token counts out of local Claude Code, Codex and Gemini CLI session logs.
 
 Only numbers and model names are kept. Message text is parsed past and never stored.
 Files are read incrementally, and events stay cached after Claude Code deletes old
@@ -51,6 +51,40 @@ def _codex_usage_event(timestamp, usage, model, key):
     write = usage.get("cache_write_input_tokens") or 0
     return [parse_time(timestamp), "codex", model or "codex", max(0, uncached - write),
             usage.get("output_tokens") or 0, write, 0, cached, key]
+
+
+def gemini_message(record, name):
+    """One Gemini CLI message record to an event, or None. Only model replies carry tokens.
+
+    Gemini's promptTokenCount includes the cached part (as OpenAI's does), the tool-use prompt
+    is counted on top of it, and thinking tokens are billed as output.
+    """
+    if not isinstance(record, dict) or record.get("type") != "gemini" or not record.get("id"):
+        return None
+    tokens = record.get("tokens")
+    if not tokens:
+        return None
+    cached = tokens.get("cached") or 0
+    fresh = max(0, (tokens.get("input") or 0) - cached) + (tokens.get("tool") or 0)
+    output = (tokens.get("output") or 0) + (tokens.get("thoughts") or 0)
+    return [parse_time(record["timestamp"]), "gemini", record.get("model") or "gemini", fresh, output,
+            0, 0, cached, f"gemini:{record['id']}"]
+
+
+def gemini_line(line, state, name):
+    """A line of a Gemini CLI .jsonl session. A message can be written again with the same id
+    once its tokens arrive; events() keeps one per id."""
+    if b'"tokens"' not in line:
+        return
+    event = gemini_message(json.loads(line), name)
+    if event:
+        state.events.append(event)
+
+
+def gemini_document(data, name):
+    """An older Gemini CLI .json session: one document, rewritten in place."""
+    record = json.loads(data)
+    return [e for e in (gemini_message(m, name) for m in record.get("messages") or []) if e]
 
 
 class FileState:
@@ -106,11 +140,14 @@ def codex_line(line, state, name):
 
 
 class Scanner:
-    def __init__(self, cache_path, claude_root, codex_root):
+    def __init__(self, cache_path, claude_root, codex_root, gemini_roots=()):
         self.cache_path = Path(cache_path)
-        self.roots = [("claude", Path(claude_root) / "projects"),
-                      ("codex", Path(codex_root) / "sessions"),
-                      ("codex", Path(codex_root) / "archived_sessions")]
+        self.roots = [("claude", Path(claude_root) / "projects", "**/*.jsonl"),
+                      ("codex", Path(codex_root) / "sessions", "**/*.jsonl"),
+                      ("codex", Path(codex_root) / "archived_sessions", "**/*.jsonl")]
+        for root in gemini_roots:   # ~/.gemini/tmp/<project>/chats/, subagents one folder deeper
+            self.roots += [("gemini", Path(root) / "tmp", "*/chats/**/*.jsonl"),
+                           ("gemini", Path(root) / "tmp", "*/chats/*.json")]
         self.files = {}
         self._load()
 
@@ -132,9 +169,9 @@ class Scanner:
 
     def scan(self):
         changed = False
-        for tool, root in self.roots:
+        for tool, root, pattern in self.roots:
             if root.exists():
-                for path in root.rglob("*.jsonl"):
+                for path in root.glob(pattern):
                     changed |= self._scan_file(tool, path)
         if changed:
             self._save()
@@ -152,6 +189,13 @@ class Scanner:
             self.files[key] = state
         if size == state.size:
             return False
+        if path.suffix == ".json":         # a whole document, rewritten: read it again from the start
+            try:
+                events = gemini_document(path.read_bytes(), path.stem)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                return False                # mid-write; the next scan sees it whole
+            state.events, state.offset, state.size = events, size, size
+            return True
         try:
             with open(path, "rb") as fh:
                 fh.seek(state.offset)
@@ -167,6 +211,8 @@ class Scanner:
                     event = claude_event(line)
                     if event:
                         state.events.append(event)
+                elif tool == "gemini":
+                    gemini_line(line, state, path.stem)
                 else:
                     codex_line(line, state, path.stem)
             except (ValueError, KeyError, TypeError, AttributeError):

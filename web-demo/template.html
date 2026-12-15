@@ -23,6 +23,7 @@
   --muted-fg: #71717A;
   --claude: #C2562A;
   --codex: #3F63D9;
+  --gemini: #178A72;
   --good: #16A34A;
   --warning: #D97706;
   --critical: #DC2626;
@@ -35,7 +36,7 @@
     --page: #0C0C0E; --stage: #141417; --stage-dot: #232328; --taskbar: #1B1B1F;
     --panel: #09090B; --card: #111113; --border: #27272A; --muted: #1D1D21; --active: #2A2A2F;
     --active-border: #3F3F46; --band: #19191D; --fg: #FAFAFA; --fg-2: #D4D4D8; --muted-fg: #A1A1AA;
-    --claude: #D2734A; --codex: #6C8CEE; --good: #2EC98F; --warning: #E8A33D; --critical: #F0524A;
+    --claude: #D2734A; --codex: #6C8CEE; --gemini: #2FA88F; --good: #2EC98F; --warning: #E8A33D; --critical: #F0524A;
     --shadow: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px #3F3F46;
     color-scheme: dark;
   }
@@ -44,7 +45,7 @@
   --page: #0C0C0E; --stage: #141417; --stage-dot: #232328; --taskbar: #1B1B1F;
   --panel: #09090B; --card: #111113; --border: #27272A; --muted: #1D1D21; --active: #2A2A2F;
   --active-border: #3F3F46; --band: #19191D; --fg: #FAFAFA; --fg-2: #D4D4D8; --muted-fg: #A1A1AA;
-  --claude: #D2734A; --codex: #6C8CEE; --good: #2EC98F; --warning: #E8A33D; --critical: #F0524A;
+  --claude: #D2734A; --codex: #6C8CEE; --gemini: #2FA88F; --good: #2EC98F; --warning: #E8A33D; --critical: #F0524A;
   --shadow: 0 16px 40px -12px rgb(0 0 0 / 0.7), 0 0 0 1px #3F3F46;
   color-scheme: dark;
 }
@@ -130,7 +131,8 @@ h1 svg { width: 0.9em; height: 0.9em; flex: none; }
 .tabs.small button { font-size: 12.5px; padding: 4px 0; }
 .main-tabs { margin: 0 12px 2px; }
 .p-body { padding: 0 12px; display: grid; gap: 10px; margin-top: 10px; }
-.controls { display: grid; grid-template-columns: 45fr 55fr; gap: 8px; }
+.controls { display: grid; grid-template-columns: 42fr 58fr; gap: 8px; }
+.empty { font-size: 12.5px; color: var(--muted-fg); }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
 .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -200,12 +202,12 @@ details.table td { color: var(--fg-2); }
 
 <main class="wrap">
   <section class="pitch">
-    <div class="chips"><span class="chip">Windows 10 / 11</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Python 3.11+</span></div>
+    <div class="chips"><span class="chip">Windows 10 / 11</span><span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Gemini CLI</span><span class="chip">Python 3.11+</span></div>
     <h1>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="6" fill="#14171E"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#3A3F4D" stroke-width="2.4"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#D2734A" stroke-width="2.4" stroke-dasharray="33.5 46.5" transform="rotate(-90 12 12)"/><path d="M9.3 8.8 12 12.6l2.7-3.8M12 12.6V16" fill="none" stroke="#F4F5F7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       yAI Usage
     </h1>
-    <p class="lead">Claude Code ve Codex limitlerinin ne kadarı kaldı, bu hızla yeter mi, son günlerde ne kadar token yaktın? Görev çubuğunun üstünden açılan küçük bir panel.</p>
+    <p class="lead">Claude Code ve Codex limitlerinin ne kadarı kaldı, bu hızla yeter mi, son günlerde Claude, Codex ve Gemini'de ne kadar token yaktın? Görev çubuğunun üstünden açılan küçük bir panel.</p>
     <ul class="facts">
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         <div><b>Oturum jetonuna dokunmaz</b><span>Claude limitleri, Claude Code'un status line'a verdiği resmi <code>rate_limits</code> alanından okunur. Hesap yok, telemetri yok.</span></div></li>
@@ -251,7 +253,8 @@ details.table td { color: var(--fg-2); }
 <script>
 const D = __DATA__;
 const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
-const NAMES = { claude: "Claude", codex: "Codex" };
+const TOOLS = ["claude", "codex", "gemini"];      // also the stacking order
+const NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
 const WORD = { good: "", warning: "Azalıyor", critical: "Kritik" };
 const state = { tab: "limits", period: 30, source: "all" };
 const loadedAt = Date.now();
@@ -311,22 +314,25 @@ function limitCard(title, tool, windows, note) {
       <div class="limit-foot num"><span>${fmtDuration(resets)} sonra sıfırlanır</span>${pace}</div></div>`;
   }).join("");
   return `<div class="card"><div class="card-head"><i class="dot" style="background:var(--${tool})"></i><h3>${title}</h3>
-    <span class="note">${note}</span></div>${rows}</div>`;
+    <span class="note">${note}</span></div>${rows || `<div class="empty">${windows.empty}</div>`}</div>`;
 }
 
 function renderLimits() {
+  const gemini = Object.assign([], { empty: "Gemini CLI limitini yerel dosyalara yazmıyor." });
   $("body").innerHTML =
     limitCard("Claude", "claude", D.claude, `${fmtAge(D.claudeAge + elapsed())} okundu`) +
-    limitCard("Codex", "codex", D.codex, `${D.codexPlan} · ${fmtAge(D.codexAge + elapsed())} okundu`);
+    limitCard("Codex", "codex", D.codex, `${D.codexPlan} · ${fmtAge(D.codexAge + elapsed())} okundu`) +
+    limitCard("Gemini", "gemini", gemini, "yalnızca token");
   $("foot").textContent = "Demo: tüm sayılar örnek veridir. Gerçek uygulamada Claude sayıları Claude Code'un status line'ından gelir.";
 }
 
-function tools() { return ["claude", "codex"].filter((t) => state.source === "all" || state.source === t); }
+function tools() { return TOOLS.filter((t) => state.source === "all" || state.source === t); }
+const dayTotal = (d) => TOOLS.reduce((sum, t) => sum + d[1][t], 0);
 
 function chartSvg(view) {
   const W = 344, H = 168, L = 40, R = W - 4, T = 14, B = H - 22;
   const days = view.days;
-  const totals = days.map((d) => d[1] + d[2]);
+  const totals = days.map(dayTotal);
   const peak = Math.max(0, ...totals);
   const ceil = niceCeiling(peak);
   const step = (R - L) / days.length;
@@ -342,7 +348,7 @@ function chartSvg(view) {
   let peakAt = null;
   days.forEach((d, i) => {
     const cx = L + step * (i + 0.5);
-    const parts = [["claude", d[1]], ["codex", d[2]]].filter(([, v]) => v > 0);
+    const parts = TOOLS.map((t) => [t, d[1][t]]).filter(([, v]) => v > 0);
     let base = B;
     parts.forEach(([tool, v], n) => {
       const h = Math.max(1, y(v));
@@ -381,9 +387,9 @@ function renderTokens() {
       <div class="model-top"><span class="m">${esc(m)}</span><span class="t num">${fmtTokens(n)}</span><span class="usd num">${c === null ? "fiyat yok" : fmtMoney(c)}</span></div>
       <div class="progress thin"><div style="width:${(100 * n / top).toFixed(2)}%;background:var(--${t})"></div></div></div>`).join("")
     || `<div class="eyebrow">Bu aralıkta kullanım yok.</div>`;
-  const rows = view.days.slice().reverse().map((d) => `<tr><td>${fmtDay(d[0])}</td>${ts.map((t) => `<td class="num">${fmtTokens(t === "claude" ? d[1] : d[2])}</td>`).join("")}<td class="num">${fmtMoney(d[3])}</td></tr>`).join("");
+  const rows = view.days.slice().reverse().map((d) => `<tr><td>${fmtDay(d[0])}</td>${ts.map((t) => `<td class="num">${fmtTokens(d[1][t])}</td>`).join("")}<td class="num">${fmtMoney(d[2])}</td></tr>`).join("");
   $("body").innerHTML = `
-    <div class="controls">${tabs([[7, "7 gün"], [30, "30 gün"], [90, "90 gün"]], state.period, "period")}${tabs([["all", "Tümü"], ["claude", "Claude"], ["codex", "Codex"]], state.source, "source")}</div>
+    <div class="controls">${tabs([[7, "7 gün"], [30, "30 gün"], [90, "90 gün"]], state.period, "period")}${tabs([["all", "Tümü"], ...TOOLS.map((t) => [t, NAMES[t]])], state.source, "source")}</div>
     <div class="card"><div class="eyebrow">Toplam token · son ${state.period} gün</div>
       <div class="hero num">${fmtTokens(view.total)}</div>
       <div class="cost num">≈ ${fmtMoney(view.cost)} API fiyatlarıyla, önbellek dahil</div>
@@ -405,10 +411,10 @@ function wireChart(view, chart) {
     const d = view.days[i];
     band.setAttribute("x", chart.L + chart.step * i + 0.5);
     band.setAttribute("width", Math.max(1, chart.step - 1));
-    const rows = tools().map((t) => [t, t === "claude" ? d[1] : d[2]]).filter(([, v]) => v);
+    const rows = tools().map((t) => [t, d[1][t]]).filter(([, v]) => v);
     tip.innerHTML = `<b>${fmtDay(d[0])}</b>` + (rows.length ? rows.map(([t, v]) =>
       `<div class="row"><i class="sw" style="background:var(--${t})"></i><span>${NAMES[t]}</span><strong class="num">${fmtTokens(v)}</strong></div>`).join("")
-      : `<div class="c">Kullanım yok</div>`) + (d[3] ? `<div class="c num">≈ ${fmtMoney(d[3])}</div>` : "");
+      : `<div class="c">Kullanım yok</div>`) + (d[2] ? `<div class="c num">≈ ${fmtMoney(d[2])}</div>` : "");
     tip.hidden = false;
     const scale = wrap.clientWidth / chart.W;
     const cx = (chart.L + chart.step * (i + 0.5)) * scale;

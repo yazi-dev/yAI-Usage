@@ -18,8 +18,11 @@ MODELS = (
     ("codex", "gpt-6-sol", 0.78, 0.008, 0.82),
     ("codex", "gpt-6-astra", 0.18, 0.010, 0.80),
     ("codex", "codex-auto-review", 0.04, 0.020, 0.60),   # no public price: shows the "unpriced" note
+    ("gemini", "gemini-3.1-pro-preview", 0.65, 0.012, 0.55),
+    ("gemini", "gemini-3.5-flash", 0.35, 0.015, 0.45),
 )
-DAILY = {"claude": 32e6, "codex": 4.5e6}
+DAILY = {"claude": 32e6, "codex": 4.5e6, "gemini": 6e6}
+SKIP = {"claude": 0.0, "codex": 0.3, "gemini": 0.45}      # share of days a tool was not used
 
 
 def events(now=None, days=90, seed=SEED):
@@ -36,7 +39,7 @@ def events(now=None, days=90, seed=SEED):
         if rng.random() < (0.35 if weekend else 0.06):
             continue
         for tool, base in DAILY.items():
-            if tool == "codex" and rng.random() < 0.3:
+            if rng.random() < SKIP[tool]:
                 continue
             total = base * trend * rng.uniform(0.35, 1.5) * (0.45 if weekend else 1.0)
             if back == 0:
@@ -52,7 +55,7 @@ def events(now=None, days=90, seed=SEED):
                     ts = (day + timedelta(hours=hour)).timestamp()
                     output = part * out_share
                     read = part * read_share
-                    write = part * 0.06
+                    write = 0 if tool == "gemini" else part * 0.06    # Gemini logs no cache writes
                     fresh = max(0.0, part - output - read - write)
                     out.append([ts, tool, model, int(fresh), int(output), int(write * 0.3), int(write * 0.7),
                                 int(read), f"demo:{tool}:{back}:{model}:{call}"])

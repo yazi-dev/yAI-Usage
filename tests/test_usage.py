@@ -366,6 +366,89 @@ class FixTests(unittest.TestCase):
         self.assertEqual((folder / "cache.json").stat().st_mtime_ns, stamp)
 
 
+def gemini_reply(msg_id="g1", tokens=True, model="gemini-3.1-pro-preview", ts=NOW_ISO):
+    record = {"id": msg_id, "timestamp": ts, "type": "gemini", "model": model,
+              "content": [{"text": "SECRET TEXT"}]}
+    if tokens:
+        record["tokens"] = {"input": 1000, "output": 200, "cached": 600, "thoughts": 100, "tool": 50, "total": 1350}
+    return record
+
+
+class GeminiTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="yai-gemini-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.home = self.dir / ".gemini"
+        self.chats = self.home / "tmp" / "my-project" / "chats"
+        self.chats.mkdir(parents=True)
+
+    def scanner(self):
+        return logs.Scanner(self.dir / "cache.json", self.dir / "none", self.dir / "none", [self.home])
+
+    def jsonl(self, name, *records):
+        path = self.chats / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8", newline="") as fh:
+            fh.write("".join(json.dumps(r) + "\n" for r in records))
+
+    def test_tokens_split_like_the_gemini_api(self):
+        self.jsonl("session-2026-12-15T10-30-a1b2c3d4.jsonl",
+                   {"sessionId": "s", "projectHash": "h", "startTime": NOW_ISO, "kind": "main"},
+                   {"id": "u1", "timestamp": NOW_ISO, "type": "user", "content": "hi"},
+                   gemini_reply(tokens=False),                       # written first, tokens arrive later
+                   gemini_reply(),
+                   {"$set": {"lastUpdated": NOW_ISO}},
+                   {"$patch": {"id": "g1", "content": "edited"}})
+        s = self.scanner()
+        s.scan()
+        events = s.events()
+        self.assertEqual(len(events), 1)
+        e = events[0]
+        # input 1000 includes 600 cached; tool prompt 50 is extra; thoughts 100 are billed as output.
+        self.assertEqual((e[logs.TOOL], e[logs.MODEL], e[logs.INPUT], e[logs.READ], e[logs.OUTPUT]),
+                         ("gemini", "gemini-3.1-pro-preview", 450, 600, 300))
+        self.assertEqual(stats.total_tokens(e), 1350)              # matches Gemini's totalTokenCount
+        self.assertNotIn("SECRET TEXT", (self.dir / "cache.json").read_text(encoding="utf-8"))
+
+    def test_subagents_and_older_json_sessions_count(self):
+        self.jsonl("parent-session/sub-1.jsonl", gemini_reply("g2"))
+        (self.chats / "session-old.json").write_text(json.dumps(
+            {"sessionId": "o", "messages": [gemini_reply("g3"), {"id": "u", "type": "user"}]}), encoding="utf-8")
+        (self.home / "tmp" / "my-project" / "logs.jsonl").write_text(json.dumps(gemini_reply("not-a-chat")) + "\n",
+                                                                       encoding="utf-8")
+        s = self.scanner()
+        s.scan()
+        self.assertEqual({e[logs.KEY] for e in s.events()}, {"gemini:g2", "gemini:g3"})
+
+    def test_older_json_session_is_reread_when_rewritten(self):
+        path = self.chats / "session-old.json"
+        path.write_text(json.dumps({"messages": [gemini_reply("g1")]}), encoding="utf-8")
+        s = self.scanner()
+        s.scan()
+        path.write_text(json.dumps({"messages": [gemini_reply("g1"), gemini_reply("g2")]}), encoding="utf-8")
+        self.assertTrue(s.scan())
+        self.assertEqual(len(s.events()), 2)
+        self.assertFalse(s.scan())
+
+    def test_gemini_is_priced_and_aggregated(self):
+        table = prices.load(ROOT / "missing.json", ROOT / "yaiusage" / "prices_snapshot.json")
+        self.assertIn("gemini-3.1-pro-preview", table)
+        self.jsonl("session-a.jsonl", gemini_reply())
+        s = self.scanner()
+        s.scan()
+        data = stats.aggregate(s.events(), 7, "gemini", table)
+        self.assertEqual(data.unpriced, 0)
+        self.assertGreater(data.by_tool["gemini"][1], 0)
+
+    def test_downloaded_prices_win_and_snapshot_fills_gaps(self):
+        cache = self.dir / "prices.json"
+        cache.write_text(json.dumps({"claude-opus-5-5": {"input": 1.0}}), encoding="utf-8")
+        table = prices.load(cache, ROOT / "yaiusage" / "prices_snapshot.json")
+        self.assertEqual(table["claude-opus-5-5"], {"input": 1.0})
+        self.assertIn("gemini-3.5-flash", table)
+        self.assertIn("gemini-x", prices.trim({"gemini-x": {"input_cost_per_token": 1}}))
+
+
 class InstallTests(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT))
@@ -400,6 +483,7 @@ class DemoTests(unittest.TestCase):
         table = prices.load(ROOT / "missing.json", ROOT / "yaiusage" / "prices_snapshot.json")
         data = stats.aggregate(first, 90, "all", table, now.date())
         self.assertGreater(data.by_tool["codex"][0], 0)
+        self.assertGreater(data.by_tool["gemini"][0], 0)
         self.assertGreater(data.by_tool["claude"][0], data.by_tool["codex"][0])
         self.assertGreater(data.unpriced, 0)                  # shows the "unpriced" note
         self.assertTrue(all(row[0] != "codex-auto-review" or row[3] is None for row in data.by_model))
