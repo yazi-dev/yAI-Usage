@@ -98,6 +98,7 @@ def read_settings(path):
 
 
 def write_settings(path, settings):
+    path.parent.mkdir(parents=True, exist_ok=True)   # ~/.claude does not exist before Claude Code's first run
     temp = path.with_suffix(".yai.tmp")
     temp.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     temp.replace(path)
