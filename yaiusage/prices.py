@@ -8,7 +8,7 @@ import urllib.request
 
 URL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 MAX_AGE = 7 * 24 * 3600
-_KEEP = re.compile(r"^(claude-|gpt-|o\d|codex-)")
+_KEEP = re.compile(r"^(claude-|gpt-|o\d|codex-|gemini-)")
 _FIELDS = {
     "input": "input_cost_per_token",
     "output": "output_cost_per_token",
@@ -28,12 +28,20 @@ def trim(table):
 
 
 def load(cache_path, snapshot_path):
-    for path in (cache_path, snapshot_path):
+    """The downloaded table wins; the bundled snapshot fills in models it lacks.
+
+    Merging matters after an update: a week-old cache from before Gemini support would
+    otherwise leave every Gemini model unpriced until the next download.
+    """
+    table = {}
+    for path in (snapshot_path, cache_path):
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-    return {}
+        if isinstance(data, dict):
+            table.update(data)
+    return table
 
 
 def refresh_if_old(cache_path):

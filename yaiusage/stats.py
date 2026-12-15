@@ -6,8 +6,8 @@ from datetime import date, datetime, timedelta
 from . import prices as price_table
 from .logs import INPUT, MODEL, OUTPUT, READ, TOOL, TS, WRITE_1H, WRITE_5M
 
-TOOLS = ("claude", "codex")
-TOOL_NAMES = {"claude": "Claude", "codex": "Codex"}
+TOOLS = ("claude", "codex", "gemini")      # also the stacking order in the chart
+TOOL_NAMES = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini"}
 MONTHS = ("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
 SECONDS = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
 

@@ -21,3 +21,9 @@ def claude_dir():
 
 def codex_dir():
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def gemini_dirs():
+    """Gemini CLI keeps ~/.gemini under GEMINI_CLI_HOME when set; sandboxed runs use ~/.cache/.gemini."""
+    home = Path(os.environ.get("GEMINI_CLI_HOME") or Path.home())
+    return [home / ".gemini", home / ".cache" / ".gemini"]

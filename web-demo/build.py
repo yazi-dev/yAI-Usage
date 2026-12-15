@@ -31,12 +31,12 @@ def data():
     events = demo.events(TODAY)
     views = {}
     for period in (7, 30, 90):
-        for source in ("all", "claude", "codex"):
+        for source in ("all",) + stats.TOOLS:
             d = stats.aggregate(events, period, source, table, TODAY.date())
             views[f"{period}-{source}"] = {
                 "total": d.total, "cost": round(d.cost, 2), "unpriced": d.unpriced,
                 "byTool": {t: [v[0], round(v[1], 2)] for t, v in d.by_tool.items()},
-                "days": [[day.isoformat(), v.get("claude", 0), v.get("codex", 0), round(c, 2)] for day, v, c in d.days],
+                "days": [[day.isoformat(), {t: v.get(t, 0) for t in stats.TOOLS}, round(c, 2)] for day, v, c in d.days],
                 "byModel": [[m, t, n, None if c is None else round(c, 2)] for m, t, n, c in d.by_model],
             }
     snapshot, codex = demo.claude_snapshot(now), demo.codex_report(now)

@@ -2,7 +2,7 @@
 
 <h1 align="center">yAI Usage</h1>
 
-<p align="center">Claude Code ve Codex limitlerinin ne kadarı kaldı, bu hızla yeter mi, ne kadar token yaktın?<br>
+<p align="center">Claude Code ve Codex limitlerinin ne kadarı kaldı, bu hızla yeter mi? Claude, Codex ve Gemini'de ne kadar token yaktın?<br>
 Windows görev çubuğunun üstünden açılan küçük bir panel. Hesap yok, telemetri yok, paket yok.</p>
 
 <p align="center">
@@ -49,7 +49,9 @@ Tepsi simgesi bir bakışta durumu gösterir. Halka, Claude'un 5 saatlik limitin
 
 **Limitler:** 5 saatlik ve 7 günlük pencerelerde kalan yüzde, sıfırlanmaya kalan süre ve mevcut hızla yetip yetmeyeceği. Azalan ve kritik limitler rozetle işaretlenir.
 
-**Tokenler:** 7, 30 veya 90 günlük toplam, API fiyatlarıyla karşılığı, günlük grafik ve model dökümü. Grafiğin üzerine gelince o günün ayrıntısı çıkar.
+**Tokenler:** 7, 30 veya 90 günlük toplam, API fiyatlarıyla karşılığı, günlük grafik ve model dökümü. Grafiğin üzerine gelince o günün ayrıntısı çıkar. Claude Code, Codex ve Gemini CLI ayrı ayrı veya birlikte gösterilir. Gemini seçeneği, bilgisayarda Gemini CLI günlüğü bulununca çıkar.
+
+**Gemini için limit yok.** Gemini CLI kalan kotasını yerel dosyalara yazmıyor. Bu yüzden Gemini yalnızca token ve maliyetle görünür, Limitler sekmesinde bunu söyleyen bir kart durur.
 
 ## Veri nereden geliyor
 
@@ -57,7 +59,7 @@ Tepsi simgesi bir bakışta durumu gösterir. Halka, Claude'un 5 saatlik limitin
 |---|---|
 | **Claude limitleri** | Claude Code'un status line komutuna verdiği resmi `rate_limits` alanı |
 | **Codex limitleri** | Yerel Codex oturum günlükleri |
-| **Token sayıları** | `~/.claude/projects` ve `~/.codex/sessions` günlükleri |
+| **Token sayıları** | `~/.claude/projects`, `~/.codex/sessions` ve `~/.gemini/tmp/*/chats` günlükleri |
 | **Fiyatlar** | Herkese açık LiteLLM tablosu, haftada bir indirilir. Pakette çevrimdışı bir kopyası var |
 
 **Oturum jetonu kullanılmaz.** Bazı araçlar limitleri, Claude Code'un giriş jetonunu okuyup belgelenmemiş bir adrese istek atarak alır. Anthropic'in belgeleri bu girişi Claude Code ve kendi uygulamaları için tanımlıyor. Bu yüzden yAI Usage `.credentials.json` ve Codex `auth.json` dosyalarına hiç dokunmaz.
@@ -70,7 +72,7 @@ Bunun bedeli şu: Claude limiti **Claude Code bir yanıt aldığında güncellen
 
 - Mesaj içerikleri okunup geçilir, saklanmaz. `data/scan_cache.json` yalnızca zaman, model adı ve token sayısı tutar.
 - Tek ağ isteği fiyat tablosu için yapılan düz bir GET isteğidir ve hiçbir veri göndermez.
-- Claude Code eski günlükleri sildikten sonra bile geçmiş önbellekte kalır, grafik bu yüzden eksilmez.
+- Claude Code ve Gemini CLI eski günlükleri sildikten sonra bile (ikisi de varsayılan olarak 30 gün tutar) geçmiş önbellekte kalır, grafik bu yüzden eksilmez.
 
 ## Sınırlar
 
@@ -82,12 +84,12 @@ Bunun bedeli şu: Claude limiti **Claude Code bir yanıt aldığında güncellen
 
 Panel, [shadcn/ui](https://ui.shadcn.com)'nin görsel dilini izler: zinc renkleri, kenarlıklı kartlar, sekme listesi, hap şeklinde ilerleme çubukları, rozetler ve grafik ipucu kartı. shadcn bir React kütüphanesi olduğu için Tk içinde doğrudan çalışamaz. Bu yüzden renkleri ve şekilleri `yaiusage/gfx.py` ile saf Python'da yeniden çizilir. Web demosu aynı renkleri CSS'te kullanır.
 
-Grafik renkleri renk körlüğü denetiminden geçti (koyu yüzeyde CVD ΔE 23,8, açık yüzeyde 27,1).
+Grafiğin üç rengi, her ikili karşılaştırmada renk körlüğü denetiminden geçti (en kötü çift: koyu yüzeyde ΔE 9,8, açık yüzeyde 10,8).
 
 ## Geliştirme
 
 ```
-python -m unittest discover -s tests       # 43 test, masaüstüne ve ayarlara dokunmaz
+python -m unittest discover -s tests       # 48 test, masaüstüne ve ayarlara dokunmaz
 python yaiusage.pyw --dump                 # özeti konsola yazar (--demo ile örnek veri)
 python yaiusage.pyw --show                 # paneli açık ve raptiyeli başlatır
 python yaiusage.pyw --show --demo --tokens # demo, Tokenler sekmesinde
@@ -102,4 +104,4 @@ Proje yalnızca Python'un standart kütüphanesini ve `ctypes`'ı kullanır. Bun
 
 ---
 
-<sub>**English:** yAI Usage is a small Windows tray panel that shows how much of your Claude Code and Codex rate limits is left, whether your current pace will last until the reset, and your daily token use with an API-price estimate. It reads only local logs and the official `rate_limits` field Claude Code passes to its status line; it never touches login tokens. Standard library only. Try it with `python demo.pyw`; the interface is in Turkish.</sub>
+<sub>**English:** yAI Usage is a small Windows tray panel that shows how much of your Claude Code and Codex rate limits is left, whether your current pace will last until the reset, and your daily Claude Code, Codex and Gemini CLI token use with an API-price estimate. It reads only local logs and the official `rate_limits` field Claude Code passes to its status line; it never touches login tokens. Standard library only. Try it with `python demo.pyw`; the interface is in Turkish.</sub>
